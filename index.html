@@ -61,7 +61,7 @@ li.me{color:var(--fg);font-weight:600}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, setDoc, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, setDoc, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 // PASTE YOUR FIREBASE CONFIG HERE
 const firebaseConfig = {
@@ -186,6 +186,7 @@ function start(){
   ls.set('halo-name',name);
   reset();fx=[];st='play';$('hud').textContent='0';$('hud').hidden=false;$('panel').hidden=true;
   $('hint').hidden=best>=3;
+  refreshLeaderboard();
 }
 function die(x,y){
   st='over';ph='dead';vib([30,40,30]);burst(x,y);
@@ -222,6 +223,17 @@ function renderBoard(){
   $('lbn').textContent=online?(rows.length?'top 10 global':'be the first on the board'):'leaderboard offline · best saved locally';
 }
 
+async function refreshLeaderboard(){
+  if(!uid)return;
+  try{
+    const q=query(collection(db,'exits'),orderBy('score','desc'),limit(10));
+    const snap=await getDocs(q);
+    online=true;
+    rows=snap.docs.map(d=>d.data());
+  }catch(e){online=false}
+  renderBoard();
+}
+
 async function submit(score){
   if(score>0)pendingScore=Math.max(pendingScore,score);
   if(!uid||pendingScore<=0||submitting)return;
@@ -236,6 +248,7 @@ async function submit(score){
     if(pendingScore<=scoreToSave)pendingScore=0;
   }catch(e){console.error('Score submit failed:',e)}
   submitting=false;
+  refreshLeaderboard();
   if(pendingScore>0)submit(pendingScore);
 }
 
@@ -244,12 +257,7 @@ onAuthStateChanged(auth,user=>{
   if(!user)return;
   uid=user.uid;
   if(pendingScore>0)submit(pendingScore);
-  const q=query(collection(db,'exits'),orderBy('score','desc'),limit(10));
-  onSnapshot(q,snap=>{
-    online=true;
-    rows=snap.docs.map(d=>d.data());
-    renderBoard();
-  },()=>{online=false;renderBoard()});
+  refreshLeaderboard();
 });
 
 requestAnimationFrame(loop);
