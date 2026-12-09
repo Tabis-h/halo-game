@@ -210,7 +210,7 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 $('go').addEventListener('click',start);
 
 /* Consistent Global Leaderboard via Firebase Firestore */
-let uid=null,rows=[],online=false,pendingScore=0,submitting=false;
+let uid=null,rows=[],online=false,pendingScore=0,submitting=false,fbErr='';
 function renderBoard(){
   const ol=$('lb');ol.textContent='';
   rows.forEach((x,i)=>{
@@ -220,8 +220,63 @@ function renderBoard(){
     a.textContent=(i+1)+'  '+(x.name||'???');b.textContent=x.score;
     li.append(a,b);ol.append(li);
   });
-  $('lbn').textContent=online?(rows.length?'top 10 global':'be the first on the board'):'leaderboard offline · best saved locally';
+  if(fbErr){
+    $('lbn').textContent='sync error: '+fbErr;
+  }else{
+    $('lbn').textContent=online?(rows.length?'top 10 global':'be the first on the board'):'leaderboard offline · best saved locally';
+  }
 }
+
+async function refreshLeaderboard(){
+  try{
+    const q=query(collection(db,'exits'),orderBy('score','desc'),limit(10));
+    const snap=await getDocs(q);
+    online=true;
+    fbErr='';
+    rows=snap.docs.map(d=>d.data());
+  }catch(e){
+    online=false;
+    fbErr=e.code||e.message||'read failed';
+  }
+  renderBoard();
+}
+
+async function submit(score){
+  if(score>0)pendingScore=Math.max(pendingScore,score);
+  if(!uid||pendingScore<=0||submitting)return;
+  submitting=true;
+  const scoreToSave=pendingScore;
+  try{
+    const ref=doc(db,'exits',uid);
+    const snap=await getDoc(ref);
+    const prevScore=snap.exists()?(snap.data().score||0):0;
+    const prevName=snap.exists()?(snap.data().name||''):'';
+    const bestScore=Math.max(prevScore,scoreToSave);
+    if(!snap.exists()||scoreToSave>prevScore||prevName!==name){
+      await setDoc(ref,{id:uid,name,score:bestScore,ts:Date.now()});
+    }
+    fbErr='';
+    if(pendingScore<=scoreToSave)pendingScore=0;
+  }catch(e){
+    fbErr=e.code||e.message||'write failed';
+    console.error('Score submit failed:',e);
+  }
+  submitting=false;
+  await refreshLeaderboard();
+  if(pendingScore>0)submit(pendingScore);
+}
+
+refreshLeaderboard();
+signInAnonymously(auth).catch(e=>{
+  fbErr=e.code||e.message||'auth failed';
+  renderBoard();
+});
+onAuthStateChanged(auth,user=>{
+  if(!user)return;
+  uid=user.uid;
+  if(pendingScore>0)submit(pendingScore);
+  refreshLeaderboard();
+});
 
 async function refreshLeaderboard(){
   if(!uid)return;
