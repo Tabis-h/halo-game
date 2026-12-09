@@ -106,7 +106,6 @@ const vib=x=>{try{navigator.vibrate&&navigator.vibrate(x)}catch(e){}};
 
 // Web Audio API loader for reliable playback across desktop and mobile
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-
 let dieBuffer = null, whooshBuffer = null;
 
 function loadSound(url, setter) {
@@ -131,21 +130,6 @@ function playSound(buffer) {
 
 const playDie = () => playSound(dieBuffer);
 const playWhoosh = () => playSound(whooshBuffer);
-
-fetch('/die.mp3')
-  .then(res => res.arrayBuffer())
-  .then(buf => audioCtx.decodeAudioData(buf))
-  .then(decoded => { dieBuffer = decoded; })
-  .catch(err => console.error('Audio load failed:', err));
-
-function playDie() {
-  if (!dieBuffer) return;
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-  const source = audioCtx.createBufferSource();
-  source.buffer = dieBuffer;
-  source.connect(audioCtx.destination);
-  source.start(0);
-}
 
 const fl=k=>(4.5-Math.min(k,30)*.07)*(.7+rnd()*.6);
 function mk(k){
