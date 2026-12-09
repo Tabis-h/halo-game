@@ -18,11 +18,11 @@ h1{margin:0;font-size:56px;font-weight:200;letter-spacing:.18em;text-indent:.18e
 p{margin:0;color:var(--dim);font-size:14px;line-height:1.6}
 #res b{display:block;font-size:72px;font-weight:200;font-variant-numeric:tabular-nums}
 #res small{color:var(--dim);font-size:13px}
-input{width:110px;text-align:center;font:inherit;font-size:20px;letter-spacing:.3em;text-indent:.3em;padding:10px;border:1px solid var(--dim);border-radius:999px;background:transparent;color:var(--fg);outline:none;user-select:text;-webkit-user-select:text;text-transform:uppercase}
+input{width:170px;text-align:center;font:inherit;font-size:18px;letter-spacing:.18em;text-indent:.18em;padding:10px 14px;border:1px solid var(--dim);border-radius:999px;background:transparent;color:var(--fg);outline:none;user-select:text;-webkit-user-select:text;text-transform:uppercase}
 input:focus{border-color:var(--fg)}
 button{font:inherit;font-size:16px;letter-spacing:.12em;padding:14px 44px;border:0;border-radius:999px;background:var(--fg);color:var(--bg);cursor:pointer}
 button:disabled{opacity:.3}
-ol{list-style:none;margin:6px 0 0;padding:0;width:min(260px,100%);font-size:14px;font-variant-numeric:tabular-nums}
+ol{list-style:none;margin:6px 0 0;padding:0;width:min(280px,100%);font-size:14px;font-variant-numeric:tabular-nums}
 li{display:flex;justify-content:space-between;padding:5px 2px;color:var(--dim);border-bottom:1px solid color-mix(in srgb,var(--dim) 25%,transparent)}
 li.me{color:var(--fg);font-weight:600}
 #lbn{color:var(--dim);font-size:12px}
@@ -52,7 +52,7 @@ li.me{color:var(--fg);font-weight:600}
   <h1>halo</h1>
   <div id="res" hidden><b id="fs">0</b><small id="fb"></small></div>
   <p id="tag">drag toward the gap, then let go to launch.<br>every ring you escape makes the next one harder.</p>
-  <input id="nm" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters" aria-label="Your initials">
+  <input id="nm" maxlength="8" placeholder="NAME" autocomplete="off" autocapitalize="characters" aria-label="Your name (up to 8 characters)">
   <button id="go">play</button>
   <ol id="lb"></ol>
   <div id="lbn">connecting leaderboard...</div>
@@ -101,7 +101,7 @@ setTimeout(hideIntro,2100);
 introEl.addEventListener('pointerdown',hideIntro);
 
 let aim=-Math.PI/2,fa=aim,drag=null,st='idle',ph='rest',n=0,rings=[],d=0,fd=0,tt=0,clock=0,fx=[],last=performance.now();
-let best=+ls.get('halo2-best')||0,name=(ls.get('halo-name')||'').toUpperCase();
+let best=+ls.get('halo2-best')||0,name=(ls.get('halo-name')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
 $('nm').value=name;
 const vib=x=>{try{navigator.vibrate&&navigator.vibrate(x)}catch(e){}};
 
@@ -182,7 +182,8 @@ function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;step(dt);draw();req
 function start(){
   if (audioCtx.state === 'suspended') audioCtx.resume();
 
-  name=($('nm').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'')||'???').slice(0,3);ls.set('halo-name',name);
+  name=($('nm').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'')||'???').slice(0,8);
+  ls.set('halo-name',name);
   reset();fx=[];st='play';$('hud').textContent='0';$('hud').hidden=false;$('panel').hidden=true;
   $('hint').hidden=best>=3;
 }
