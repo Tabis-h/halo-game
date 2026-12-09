@@ -63,7 +63,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebas
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { getFirestore, collection, doc, getDoc, setDoc, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-// PASTE YOUR FIREBASE CONFIG HERE
 const firebaseConfig = {
   apiKey: "AIzaSyBpO0-vjTqGvxLxhmfIqRfS1li6k_vAAx4",
   authDomain: "halo-game-890d8.firebaseapp.com",
@@ -271,43 +270,6 @@ signInAnonymously(auth).catch(e=>{
   fbErr=e.code||e.message||'auth failed';
   renderBoard();
 });
-onAuthStateChanged(auth,user=>{
-  if(!user)return;
-  uid=user.uid;
-  if(pendingScore>0)submit(pendingScore);
-  refreshLeaderboard();
-});
-
-async function refreshLeaderboard(){
-  if(!uid)return;
-  try{
-    const q=query(collection(db,'exits'),orderBy('score','desc'),limit(10));
-    const snap=await getDocs(q);
-    online=true;
-    rows=snap.docs.map(d=>d.data());
-  }catch(e){online=false}
-  renderBoard();
-}
-
-async function submit(score){
-  if(score>0)pendingScore=Math.max(pendingScore,score);
-  if(!uid||pendingScore<=0||submitting)return;
-  submitting=true;
-  const scoreToSave=pendingScore;
-  try{
-    const ref=doc(db,'exits',uid);
-    const snap=await getDoc(ref);
-    if(!snap.exists()||snap.data().score<scoreToSave){
-      await setDoc(ref,{id:uid,name,score:scoreToSave,ts:Date.now()});
-    }
-    if(pendingScore<=scoreToSave)pendingScore=0;
-  }catch(e){console.error('Score submit failed:',e)}
-  submitting=false;
-  refreshLeaderboard();
-  if(pendingScore>0)submit(pendingScore);
-}
-
-signInAnonymously(auth).catch(()=>{renderBoard()});
 onAuthStateChanged(auth,user=>{
   if(!user)return;
   uid=user.uid;
