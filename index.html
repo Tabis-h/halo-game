@@ -106,7 +106,31 @@ const vib=x=>{try{navigator.vibrate&&navigator.vibrate(x)}catch(e){}};
 
 // Web Audio API loader for reliable playback across desktop and mobile
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-let dieBuffer = null;
+
+let dieBuffer = null, whooshBuffer = null;
+
+function loadSound(url, setter) {
+  fetch(url)
+    .then(res => res.arrayBuffer())
+    .then(buf => audioCtx.decodeAudioData(buf))
+    .then(setter)
+    .catch(err => console.error('Audio load failed:', url, err));
+}
+
+loadSound('/die.mp3', decoded => { dieBuffer = decoded; });
+loadSound('/whoosh.mp3', decoded => { whooshBuffer = decoded; });
+
+function playSound(buffer) {
+  if (!buffer) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const source = audioCtx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audioCtx.destination);
+  source.start(0);
+}
+
+const playDie = () => playSound(dieBuffer);
+const playWhoosh = () => playSound(whooshBuffer);
 
 fetch('/die.mp3')
   .then(res => res.arrayBuffer())
@@ -199,7 +223,7 @@ function die(x,y){
     submit(score);
   },750);
 }
-function tap(){if(st==='play'&&ph==='rest'){fa=aim;ph='fly';d=0}}
+function tap(){if(st==='play'&&ph==='rest'){playWhoosh();fa=aim;ph='fly';d=0}}
 addEventListener('pointerdown',e=>{if(st==='play'&&ph==='rest')drag={x:e.clientX,y:e.clientY}});
 addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>10)aim=Math.atan2(dy,dx)});
 addEventListener('pointerup',()=>{if(drag){drag=null;tap()}});
