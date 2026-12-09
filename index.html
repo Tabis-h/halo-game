@@ -13,7 +13,7 @@ body{background:var(--bg);color:var(--fg);font-family:ui-sans-serif,-apple-syste
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #hud{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 18px);text-align:center;font-size:48px;font-weight:200;font-variant-numeric:tabular-nums;pointer-events:none}
 #hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 36px);text-align:center;color:var(--dim);font-size:13px;letter-spacing:.14em;pointer-events:none}
-#panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:opacity .45s ease}
 h1{margin:0;font-size:56px;font-weight:200;letter-spacing:.18em;text-indent:.18em}
 p{margin:0;color:var(--dim);font-size:14px;line-height:1.6}
 #res b{display:block;font-size:72px;font-weight:200;font-variant-numeric:tabular-nums}
@@ -26,10 +26,25 @@ ol{list-style:none;margin:6px 0 0;padding:0;width:min(260px,100%);font-size:14px
 li{display:flex;justify-content:space-between;padding:5px 2px;color:var(--dim);border-bottom:1px solid color-mix(in srgb,var(--dim) 25%,transparent)}
 li.me{color:var(--fg);font-weight:600}
 #lbn{color:var(--dim);font-size:12px}
+
+/* Intro Splash Animation */
+#intro{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg);transition:opacity .6s ease}
+#intro.out{opacity:0;pointer-events:none}
+#intro .sub{font-size:12px;letter-spacing:.28em;text-indent:.28em;text-transform:uppercase;color:var(--dim);opacity:0;animation:introUp .8s cubic-bezier(.16,1,.3,1) .15s forwards}
+#intro .author{font-size:28px;font-weight:200;letter-spacing:.22em;text-indent:.22em;color:var(--fg);opacity:0;animation:introUp .9s cubic-bezier(.16,1,.3,1) .35s forwards}
+#intro .bar{width:36px;height:2px;background:var(--acc);border-radius:2px;margin-top:6px;transform:scaleX(0);animation:introBar .8s cubic-bezier(.16,1,.3,1) .5s forwards}
+@keyframes introUp{from{opacity:0;transform:translateY(10px);filter:blur(4px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}
+@keyframes introBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
+<div id="intro">
+  <span class="sub">made by</span>
+  <span class="author">Tabish</span>
+  <span class="bar"></span>
+</div>
 <canvas id="c"></canvas>
 <div id="hud" hidden>0</div>
 <div id="hint" hidden>DRAG TOWARD THE GAP · LET GO TO LAUNCH</div>
@@ -72,6 +87,18 @@ function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeig
 function col(){const s=getComputedStyle(document.documentElement),g=n=>s.getPropertyValue(n).trim();C={bg:g('--bg'),fg:g('--fg'),acc:g('--acc')}}
 addEventListener('resize',size);size();col();
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',col);
+
+// Dismiss intro splash after 2.1s or immediately on tap
+const introEl=$('intro');
+let introDone=false;
+function hideIntro(){
+  if(introDone)return;
+  introDone=true;
+  introEl.classList.add('out');
+  setTimeout(()=>introEl.remove(),650);
+}
+setTimeout(hideIntro,2100);
+introEl.addEventListener('pointerdown',hideIntro);
 
 let aim=-Math.PI/2,fa=aim,drag=null,st='idle',ph='rest',n=0,rings=[],d=0,fd=0,tt=0,clock=0,fx=[],last=performance.now();
 let best=+ls.get('halo2-best')||0,name=(ls.get('halo-name')||'').toUpperCase();
@@ -153,7 +180,6 @@ function draw(){
 function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;step(dt);draw();requestAnimationFrame(loop)}
 
 function start(){
-  // Unlock Web Audio API on first user tap
   if (audioCtx.state === 'suspended') audioCtx.resume();
 
   name=($('nm').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'')||'???').slice(0,3);ls.set('halo-name',name);
@@ -162,8 +188,6 @@ function start(){
 }
 function die(x,y){
   st='over';ph='dead';vib([30,40,30]);burst(x,y);
-
-  // Play death sound effect
   playDie();
 
   const score=n,nb=score>best;if(nb){best=score;ls.set('halo2-best',best)}
