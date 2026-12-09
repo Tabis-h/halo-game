@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>halo</title>
+<style>
+:root{--bg:#f4f1ec;--fg:#1b1b1f;--dim:#8a8780;--acc:#ff5a36;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d0e12;--fg:#f2efe9;--dim:#7d7b78;--acc:#ff6a4a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d0e12;--fg:#f2efe9;--dim:#7d7b78;--acc:#ff6a4a;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:ui-sans-serif,-apple-system,"Inter","Helvetica Neue",Arial,sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 18px);text-align:center;font-size:48px;font-weight:200;font-variant-numeric:tabular-nums;pointer-events:none}
+#hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 36px);text-align:center;color:var(--dim);font-size:13px;letter-spacing:.14em;pointer-events:none}
+#panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+h1{margin:0;font-size:56px;font-weight:200;letter-spacing:.18em;text-indent:.18em}
+p{margin:0;color:var(--dim);font-size:14px;line-height:1.6}
+#res b{display:block;font-size:72px;font-weight:200;font-variant-numeric:tabular-nums}
+#res small{color:var(--dim);font-size:13px}
+input{width:110px;text-align:center;font:inherit;font-size:20px;letter-spacing:.3em;text-indent:.3em;padding:10px;border:1px solid var(--dim);border-radius:999px;background:transparent;color:var(--fg);outline:none;user-select:text;-webkit-user-select:text;text-transform:uppercase}
+input:focus{border-color:var(--fg)}
+button{font:inherit;font-size:16px;letter-spacing:.12em;padding:14px 44px;border:0;border-radius:999px;background:var(--fg);color:var(--bg);cursor:pointer}
+button:disabled{opacity:.3}
+ol{list-style:none;margin:6px 0 0;padding:0;width:min(260px,100%);font-size:14px;font-variant-numeric:tabular-nums}
+li{display:flex;justify-content:space-between;padding:5px 2px;color:var(--dim);border-bottom:1px solid color-mix(in srgb,var(--dim) 25%,transparent)}
+li.me{color:var(--fg);font-weight:600}
+#lbn{color:var(--dim);font-size:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>0</div>
+<div id="hint" hidden>DRAG TOWARD THE GAP · LET GO TO LAUNCH</div>
+<div id="panel">
+  <h1>halo</h1>
+  <div id="res" hidden><b id="fs">0</b><small id="fb"></small></div>
+  <p id="tag">drag toward the gap, then let go to launch.<br>every ring you escape makes the next one harder.</p>
+  <input id="nm" maxlength="3" placeholder="ABC" autocomplete="off" autocapitalize="characters" aria-label="Your initials">
+  <button id="go">play</button>
+  <ol id="lb"></ol>
+  <div id="lbn">connecting leaderboard...</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, setDoc, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+// PASTE YOUR FIREBASE CONFIG HERE
+const firebaseConfig = {
+  apiKey: "AIzaSyBpO0-vjTqGvxLxhmfIqRfS1li6k_vAAx4",
+  authDomain: "halo-game-890d8.firebaseapp.com",
+  projectId: "halo-game-890d8",
+  storageBucket: "halo-game-890d8.firebasestorage.app",
+  messagingSenderId: "848038060426",
+  appId: "1:848038060426:web:885750301cf920be8f2873"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const rnd=Math.random,TAU=Math.PI*2,TH=5,DR=7,V=650,AT=[1,.55,.35,.2,0];
+let W,H,cx,cy,base=[],C={};
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);cx=W/2;cy=H/2;
+  const m=Math.min(W,H*.9)*.47,R0=Math.max(52,Math.min(70,m*.34)),S=(m-R0)/3;base=[0,1,2,3,4].map(i=>R0+S*i)}
+function col(){const s=getComputedStyle(document.documentElement),g=n=>s.getPropertyValue(n).trim();C={bg:g('--bg'),fg:g('--fg'),acc:g('--acc')}}
+addEventListener('resize',size);size();col();
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',col);
+
+let aim=-Math.PI/2,fa=aim,drag=null,st='idle',ph='rest',n=0,rings=[],d=0,fd=0,tt=0,clock=0,fx=[],last=performance.now();
+let best=+ls.get('halo2-best')||0,name=(ls.get('halo-name')||'').toUpperCase();
+$('nm').value=name;
+const vib=x=>{try{navigator.vibrate&&navigator.vibrate(x)}catch(e){}};
+
+// Web Audio API loader for reliable playback across desktop and mobile
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let dieBuffer = null;
+
+fetch('/die.mp3')
+  .then(res => res.arrayBuffer())
+  .then(buf => audioCtx.decodeAudioData(buf))
+  .then(decoded => { dieBuffer = decoded; })
+  .catch(err => console.error('Audio load failed:', err));
+
+function playDie() {
+  if (!dieBuffer) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const source = audioCtx.createBufferSource();
+  source.buffer = dieBuffer;
+  source.connect(audioCtx.destination);
+  source.start(0);
+}
+
+const fl=k=>(4.5-Math.min(k,30)*.07)*(.7+rnd()*.6);
+function mk(k){
+  const sp=Math.min(.9+k*.07,3.4)*(.85+rnd()*.3),w=(rnd()<.5?-1:1)*sp;
+  return{k,g:rnd()*TAU,w,tw:w,hw:Math.max(.26,.75-k*.014),flip:k>=6?fl(k):1e9,ph:rnd()*TAU};
+}
+function reset(){rings=[0,1,2,3,4].map(mk);ph='rest';d=0;n=0;aim=-Math.PI/2;fa=aim;drag=null}
+reset();
+
+function burst(x,y){for(let i=0;i<28;i++){const g=rnd()*TAU,v=60+rnd()*200;fx.push({x,y,vx:Math.cos(g)*v,vy:Math.sin(g)*v,life:.7,max:.7})}}
+
+function step(dt){
+  clock+=dt;
+  for(const r of rings){
+    if(r.k>=6){r.flip-=dt;if(r.flip<=0){r.tw=-r.tw;r.flip=fl(r.k)}}
+    r.w+=(r.tw-r.w)*Math.min(1,dt*5);
+    r.g+=r.w*(r.k>=14?1+.4*Math.sin(clock*1.6+r.ph):1)*dt;
+  }
+  if(ph==='fly'){
+    for(let s=0;s<4&&ph==='fly';s++){
+      d+=V*dt/4;const R=base[0],ra=rings[0];
+      if(d+DR>R-TH/2&&d-DR<R+TH/2){
+        const a=fa-ra.g,df=Math.atan2(Math.sin(a),Math.cos(a));
+        if(Math.abs(df)>ra.hw-DR/R){die(cx+Math.cos(fa)*(R-TH/2-DR),cy+Math.sin(fa)*(R-TH/2-DR));break}
+      }else if(d-DR>R+TH/2+3){ph='trans';tt=0;fd=d}
+    }
+  }else if(ph==='trans'){
+    tt+=dt/.32;
+    if(tt>=1){rings.shift();n++;rings.push(mk(n+4));ph='rest';d=0;$('hud').textContent=n;vib(8);if(n>=2)$('hint').hidden=true}
+  }
+  for(const f of fx){f.life-=dt;f.x+=f.vx*dt;f.y+=f.vy*dt}
+  fx=fx.filter(f=>f.life>0);
+}
+
+function draw(){
+  ctx.globalAlpha=1;ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  const e=ph==='trans'?Math.min(1,tt)*Math.min(1,tt)*(3-2*Math.min(1,tt)):0;
+  ctx.strokeStyle=C.fg;ctx.lineWidth=1;ctx.globalAlpha=ph==='rest'?(drag?0.45:0.12):0;ctx.setLineDash([2,8]);ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(aim)*base[3],cy+Math.sin(aim)*base[3]);ctx.stroke();ctx.setLineDash([]);
+  ctx.lineWidth=TH;ctx.lineCap='round';
+  rings.forEach((r,i)=>{
+    let R=base[i],al=AT[i];
+    if(ph==='trans'){if(i===0){R=base[0]*(1+.5*e);al=1-e}else{R=base[i]+(base[i-1]-base[i])*e;al=AT[i]+(AT[i-1]-AT[i])*e}}
+    if(al<=.01)return;
+    ctx.globalAlpha=al;ctx.beginPath();ctx.arc(cx,cy,R,r.g+r.hw,r.g-r.hw+TAU);ctx.stroke();
+  });
+  let dy=0,show=ph!=='dead',ca=Math.cos(fa),sa=Math.sin(fa);
+  if(ph==='fly')dy=d;else if(ph==='trans')dy=fd*(1-e);
+  if(ph==='fly'){ctx.globalAlpha=.3;ctx.strokeStyle=C.acc;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx+ca*Math.max(0,d-70),cy+sa*Math.max(0,d-70));ctx.lineTo(cx+ca*d,cy+sa*d);ctx.stroke()}
+  if(show){ctx.globalAlpha=1;ctx.fillStyle=C.acc;ctx.beginPath();ctx.arc(cx+ca*dy,cy+sa*dy,DR,0,TAU);ctx.fill()}
+  ctx.fillStyle=C.acc;
+  for(const f of fx){ctx.globalAlpha=f.life/f.max;ctx.beginPath();ctx.arc(f.x,f.y,2.4,0,TAU);ctx.fill()}
+  ctx.globalAlpha=1;
+}
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;step(dt);draw();requestAnimationFrame(loop)}
+
+function start(){
+  // Unlock Web Audio API on first user tap
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  name=($('nm').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'')||'???').slice(0,3);ls.set('halo-name',name);
+  reset();fx=[];st='play';$('hud').textContent='0';$('hud').hidden=false;$('panel').hidden=true;
+  $('hint').hidden=best>=3;
+}
+function die(x,y){
+  st='over';ph='dead';vib([30,40,30]);burst(x,y);
+
+  // Play death sound effect
+  playDie();
+
+  const score=n,nb=score>best;if(nb){best=score;ls.set('halo2-best',best)}
+  setTimeout(()=>{
+    $('hud').hidden=true;$('hint').hidden=true;$('panel').hidden=false;$('res').hidden=false;
+    $('fs').textContent=score;$('fb').textContent=nb&&score>0?'new best':'best '+best;
+    $('tag').hidden=true;$('go').textContent='again';$('go').disabled=true;setTimeout(()=>{$('go').disabled=false},500);
+    submit(score);
+  },750);
+}
+function tap(){if(st==='play'&&ph==='rest'){fa=aim;ph='fly';d=0}}
+addEventListener('pointerdown',e=>{if(st==='play'&&ph==='rest')drag={x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>10)aim=Math.atan2(dy,dx)});
+addEventListener('pointerup',()=>{if(drag){drag=null;tap()}});
+addEventListener('pointercancel',()=>{drag=null});
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'){e.preventDefault();tap()}});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+$('go').addEventListener('click',start);
+
+/* Consistent Global Leaderboard via Firebase Firestore */
+let uid=null,rows=[],online=false;
+function renderBoard(){
+  const ol=$('lb');ol.textContent='';
+  rows.forEach((x,i)=>{
+    const li=document.createElement('li');
+    if(x.id===uid)li.className='me';
+    const a=document.createElement('span'),b=document.createElement('span');
+    a.textContent=(i+1)+'  '+(x.name||'???');b.textContent=x.score;
+    li.append(a,b);ol.append(li);
+  });
+  $('lbn').textContent=online?(rows.length?'top 10 global':'be the first on the board'):'leaderboard offline · best saved locally';
+}
+
+async function submit(score){
+  if(!uid||score<=0)return;
+  try{
+    const ref=doc(db,'exits',uid);
+    const snap=await getDoc(ref);
+    if(!snap.exists()||snap.data().score<score){
+      await setDoc(ref,{id:uid,name,score,ts:Date.now()});
+    }
+  }catch(e){console.error('Score submit failed:',e)}
+}
+
+signInAnonymously(auth).catch(()=>{renderBoard()});
+onAuthStateChanged(auth,user=>{
+  if(!user)return;
+  uid=user.uid;
+  const q=query(collection(db,'exits'),orderBy('score','desc'),limit(10));
+  onSnapshot(q,snap=>{
+    online=true;
+    rows=snap.docs.map(d=>d.data());
+    renderBoard();
+  },()=>{online=false;renderBoard()});
+});
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
