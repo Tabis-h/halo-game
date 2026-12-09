@@ -209,7 +209,7 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 $('go').addEventListener('click',start);
 
 /* Consistent Global Leaderboard via Firebase Firestore */
-let uid=null,rows=[],online=false;
+let uid=null,rows=[],online=false,pendingScore=0,submitting=false;
 function renderBoard(){
   const ol=$('lb');ol.textContent='';
   rows.forEach((x,i)=>{
@@ -223,20 +223,27 @@ function renderBoard(){
 }
 
 async function submit(score){
-  if(!uid||score<=0)return;
+  if(score>0)pendingScore=Math.max(pendingScore,score);
+  if(!uid||pendingScore<=0||submitting)return;
+  submitting=true;
+  const scoreToSave=pendingScore;
   try{
     const ref=doc(db,'exits',uid);
     const snap=await getDoc(ref);
-    if(!snap.exists()||snap.data().score<score){
-      await setDoc(ref,{id:uid,name,score,ts:Date.now()});
+    if(!snap.exists()||snap.data().score<scoreToSave){
+      await setDoc(ref,{id:uid,name,score:scoreToSave,ts:Date.now()});
     }
+    if(pendingScore<=scoreToSave)pendingScore=0;
   }catch(e){console.error('Score submit failed:',e)}
+  submitting=false;
+  if(pendingScore>0)submit(pendingScore);
 }
 
 signInAnonymously(auth).catch(()=>{renderBoard()});
 onAuthStateChanged(auth,user=>{
   if(!user)return;
   uid=user.uid;
+  if(pendingScore>0)submit(pendingScore);
   const q=query(collection(db,'exits'),orderBy('score','desc'),limit(10));
   onSnapshot(q,snap=>{
     online=true;
